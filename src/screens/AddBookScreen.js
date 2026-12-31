@@ -11,7 +11,7 @@ import {
   Platform,
 } from 'react-native';
 import { collection, addDoc } from 'firebase/firestore';
-import { db } from '../config/firebase';
+import { db, auth } from '../config/firebase';
 
 const GENRES = ['Fiction', 'Non-Fiction', 'Science', 'History', 'Biography', 'Technology'];
 const STATUSES = [
@@ -30,35 +30,70 @@ export default function AddBookScreen({ navigation, user }) {
   const [titleError, setTitleError] = useState('');
   const [authorError, setAuthorError] = useState('');
   const [submitting, setSubmitting] = useState(false);
-
+  const [submitError, setSubmitError] = useState('');
   const handleSubmit = async () => {
     setTitleError('');
     setAuthorError('');
-
+    setSubmitError('');
+  
+    if (submitting) return;
+  
     let valid = true;
+  
     if (!title.trim()) {
       setTitleError('Title is required.');
       valid = false;
     }
+  
     if (!author.trim()) {
       setAuthorError('Author is required.');
       valid = false;
     }
+  
     if (!valid) return;
-
+  
+    const currentUser = auth.currentUser;
+  
+    if (!currentUser || currentUser.uid !== user?.uid) {
+      setSubmitError('Please sign in before adding a book.');
+      return;
+    }
+  
+    const numericRating = Number(rating);
+    const numericPages = Number(pageCount);
+  
+    if (
+      !Number.isInteger(numericRating) ||
+      numericRating < 1 ||
+      numericRating > 5
+    ) {
+      setSubmitError('Rating must be between 1 and 5.');
+      return;
+    }
+  
+    if (!Number.isInteger(numericPages) || numericPages < 0) {
+      setSubmitError('Page count must be a valid positive number or zero.');
+      return;
+    }
+  
     setSubmitting(true);
+  
     try {
       await addDoc(collection(db, 'books'), {
         title: title.trim(),
         author: author.trim(),
         genre,
         status,
-        pageCount: parseInt(pageCount, 10) || 0,
-        rating: parseInt(rating, 10) || 3,
+        pageCount: numericPages,
+        rating: numericRating,
+        ownerId: currentUser.uid
       });
+  
       navigation.goBack();
+  
     } catch (err) {
-      console.error('Failed to add book', err);
+      console.error('Failed to add book:', err);
+      setSubmitError('Failed to save book. Please try again.');
     } finally {
       setSubmitting(false);
     }
@@ -151,7 +186,11 @@ export default function AddBookScreen({ navigation, user }) {
               />
             </View>
           </View>
-
+          {submitError ? (
+            <Text style={styles.fieldError}>
+              {submitError}
+            </Text>
+          ) : null}
           <TouchableOpacity
             style={[styles.button, submitting && styles.buttonDisabled]}
             onPress={handleSubmit}

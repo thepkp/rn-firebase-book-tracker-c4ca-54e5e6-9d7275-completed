@@ -8,7 +8,13 @@ import {
   SafeAreaView,
   ActivityIndicator,
 } from 'react-native';
-import { collection, getDocs } from 'firebase/firestore';
+import {
+  collection,
+  query,
+  where,
+  orderBy,
+  onSnapshot
+} from 'firebase/firestore';
 import { signOut } from 'firebase/auth';
 import { db, auth } from '../config/firebase';
 
@@ -27,25 +33,53 @@ const STATUS_LABELS = {
 export default function MyBooksScreen({ navigation, user, onSignOut }) {
   const [books, setBooks] = useState([]);
   const [loading, setLoading] = useState(true);
-
+  const [error, setError] = useState('');
   useEffect(() => {
-    const fetchBooks = async () => {
-      try {
-        const snapshot = await getDocs(collection(db, 'books'));
-        const results = snapshot.docs.map(doc => ({ id: doc.id, ...doc.data() }));
+    setBooks([]);
+    setError('');
+  
+    if (!user?.uid) {
+      setLoading(false);
+      return;
+    }
+  
+    setLoading(true);
+  
+    const booksQuery = query(
+      collection(db, 'books'),
+      where('ownerId', '==', user.uid),
+      orderBy('rating', 'desc')
+    );
+  
+    const unsubscribe = onSnapshot(
+      booksQuery,
+      snapshot => {
+        const results = snapshot.docs.map(doc => ({
+          ...doc.data(),
+          id: doc.id
+        }));
+  
         setBooks(results);
-      } catch (err) {
-        console.error('Failed to fetch books', err);
-      } finally {
+        setLoading(false);
+      },
+      err => {
+        console.error('Failed to fetch books:', err);
+        setBooks([]);
+        setError('Unable to load books. Please try again.');
         setLoading(false);
       }
-    };
-    fetchBooks();
-  }, []);
+    );
+  
+    return unsubscribe;
+  }, [user?.uid]);
 
   const handleSignOut = async () => {
-    await signOut(auth);
-    onSignOut();
+    try {
+      await signOut(auth);
+    } catch (err) {
+      console.error('Sign-out failed:', err);
+      setError('Unable to sign out. Please try again.');
+    }
   };
 
   const renderBook = ({ item }) => (
@@ -72,7 +106,15 @@ export default function MyBooksScreen({ navigation, user, onSignOut }) {
           <Text style={styles.signOutText}>Sign Out</Text>
         </TouchableOpacity>
       </View>
-
+      {error ? (
+        <Text style={{
+          color: '#e63946',
+          padding: 16,
+          textAlign: 'center'
+        }}>
+          {error}
+        </Text>
+      ) : null}
       {loading ? (
         <ActivityIndicator size="large" color="#4361ee" style={styles.loader} />
       ) : books.length === 0 ? (

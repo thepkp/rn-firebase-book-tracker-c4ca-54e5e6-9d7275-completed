@@ -12,20 +12,58 @@ import {
 import { signInWithEmailAndPassword } from 'firebase/auth';
 import { auth } from '../config/firebase';
 
-export default function LoginScreen({ onLoginSuccess }) {
+export default function LoginScreen() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
 
-  const handleSignIn = () => {
+  const handleSignIn = async () => {
     setError('');
-    signInWithEmailAndPassword(auth, email, password)
-      .then(userCredential => {
-        onLoginSuccess(userCredential.user);
-      })
-      .catch(() => {
-        setError('Sign in failed.');
-      });
+  
+    if (!email.trim() || !password) {
+      setError('Email and password are required.');
+      return;
+    }
+  
+    try {
+      await signInWithEmailAndPassword(
+        auth,
+        email.trim(),
+        password
+      );
+    } catch (err) {
+      switch (err.code) {
+        case 'auth/wrong-password':
+          setError('Incorrect password.');
+          break;
+  
+        case 'auth/user-not-found':
+          setError('No account found with this email.');
+          break;
+  
+        case 'auth/invalid-credential':
+        case 'auth/invalid-login-credentials':
+          setError('Incorrect email or password.');
+          break;
+  
+        case 'auth/invalid-email':
+          setError('Please enter a valid email address.');
+          break;
+  
+        case 'auth/network-request-failed':
+          setError('Network error. Please check your connection.');
+          break;
+  
+        case 'auth/too-many-requests':
+          setError('Too many attempts. Please try again later.');
+          break;
+  
+        default:
+          setError('Sign in failed. Please try again.');
+      }
+  
+      console.error('Sign-in failed:', err.code);
+    }
   };
 
   return (
